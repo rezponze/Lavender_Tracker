@@ -34,7 +34,8 @@ VARIANT_ISK_RE = re.compile(
 
 # Match patterns for target nick ("idoru") and "fine" / "fined"
 IDORU_RE = re.compile(r"\bid[ou]r\w*", re.IGNORECASE)
-IDORU_SENDER_RE = re.compile(r"^(?:\*\*\*)?id[ou]ru\b", re.IGNORECASE)
+# "_" is a word character, so a plain \b would miss nicks like "idoru_yoshikawa"
+IDORU_SENDER_RE = re.compile(r"^(?:\*\*\*)?id[ou]ru(?![a-z0-9])", re.IGNORECASE)
 FINE_ANY_RE = re.compile(r"\b(fined|fines|fining|fine)\b", re.IGNORECASE)
 FINED_RE = re.compile(r"\bfined\b", re.IGNORECASE)
 
@@ -70,6 +71,34 @@ VARIANT_WALLET_RAID_RE = re.compile(
     r"|\b(?:skim|borrow|raccoon(?:ed)?|pil[fg]er(?:ing|ed)?|pillag(?:e|ing|ed)|rob(?:bing|bed)?|ransack(?:ing|ed)?|spend(?:ing)?)\b[^.!?\n]{0,40}\b(?:from\s+the|from\s+teh|the)?\s*corp(?:\s+(?:blind|isk|cash|funds?|hang[ea]rs?))?\b"
     r"|\b(?:use|spend(?:ing)?|have|need)\b[^.!?\n]{0,30}\bcorp(?:'?s)?\s+(?:isk|cash|funds?)\b"
     r"|\bcorp\s+should\s+fund\b",
+    re.IGNORECASE,
+)
+
+# Match patterns for idoru asking for a Ymir
+YMIR_RE = re.compile(r"\bymirs?\b", re.IGNORECASE)
+# Words allowed between the verb and "Ymir": articles, possessives, "first", and quantities
+_YMIR_FILLER = (
+    r"(?:(?:me|us|my|an?|another|more|some|already|appear|\d+|one|two|three|four|five|six|seven|eight|nine|ten"
+    r"|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
+    r"|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\s]\w+)?|hundred|thousand|million|billion)\s+)"
+)
+# Strict: "gib/gimme/give (me) ... Ymir" as a direct request, or "where is/are my ... Ymir(s)"
+STRICT_YMIR_GIVE_RE = re.compile(
+    r"\b(?:gib|gimme)\b[^.!?\n]{0,30}\bymirs?\b"
+    r"|(?<!to )(?<!must )(?<!should )\bgive\s+" + _YMIR_FILLER + r"{0,4}ymirs?\b",
+    re.IGNORECASE,
+)
+STRICT_YMIR_WHERE_RE = re.compile(
+    r"\bwhere(?:\s+(?:is|are)|'?s|'re)\s+" + _YMIR_FILLER + r"{0,4}ymirs?\b", re.IGNORECASE
+)
+# Inclusive variants: make/build/need/owe me a Ymir, "should give idoru ... Ymirs", "and Ymir" follow-ups
+VARIANT_YMIR_RE = re.compile(
+    r"\bgiv(?:e|es|ing)\b[^.!?\n]{0,60}\bymirs?\b"
+    r"|\b(?:mak(?:e|es|ing)|build(?:ing)?|built|contract(?:ing)?|get|need|want|owes?|first)\s+"
+    + _YMIR_FILLER + r"{0,5}ymirs?\b"
+    r"|\bcheer\s+me\s+up\s+with\s+" + _YMIR_FILLER + r"{0,3}ymirs?\b"
+    r"|\bymirs?\b[^.!?\n]{0,20}\bpromised\b"
+    r"|^\W*(?:and|also|the|my)\s+" + _YMIR_FILLER + r"{0,4}ymirs?\W*$",
     re.IGNORECASE,
 )
 
@@ -184,6 +213,41 @@ def classify_message(body: str) -> dict[str, Any]:
         "give_occurrences": give_occurrences,
         "gimme_occurrences": gimme_occurrences,
     }
+
+
+def classify_ymir_request(body: str) -> dict[str, Any]:
+    """Return Ymir-request flags for a single idoru message."""
+    mentions = bool(YMIR_RE.search(body))
+    give = mentions and bool(STRICT_YMIR_GIVE_RE.search(body))
+    where = mentions and not give and bool(STRICT_YMIR_WHERE_RE.search(body))
+    variant = mentions and not give and not where and bool(VARIANT_YMIR_RE.search(body))
+
+    categories: list[str] = []
+    if give or where:
+        categories.append("ymir_request")
+    if variant:
+        categories.append("ymir_variant")
+    return {
+        "mentions": mentions,
+        "give": give,
+        "where": where,
+        "strict": give or where,
+        "variant": variant,
+        "categories": categories,
+    }
+
+
+def _context_window(messages: list[dict[str, Any]], idx: int) -> list[dict[str, Any]]:
+    """Return the message at idx with up to two messages on either side."""
+    return [
+        {
+            "ts": messages[j]["ts"],
+            "sender": messages[j]["sender"],
+            "body": messages[j]["body"],
+            "is_target": j == idx,
+        }
+        for j in range(max(0, idx - 2), min(len(messages), idx + 3))
+    ]
 
 
 def _dedupe_insert(
@@ -343,6 +407,11 @@ def _analyze_entries(
     wallet_raid_word_msgs = 0
     variant_wallet_msgs = 0
 
+    ymir_give_msgs = 0
+    ymir_where_msgs = 0
+    ymir_variant_msgs = 0
+    ymir_other_mentions = 0
+
     # Monthly series across full log range
     all_months: list[str] = []
     if messages:
@@ -364,6 +433,8 @@ def _analyze_entries(
             "idoru_fine_context": 0,
             "wallet_raid_strict": 0,
             "wallet_raid_variant": 0,
+            "ymir_strict": 0,
+            "ymir_variant": 0,
             "lavender_total": 0,
         }
         for m in all_months
@@ -371,6 +442,7 @@ def _analyze_entries(
     hourly_isk_strict = [0] * 24
     hourly_fine_all = [0] * 24
     hourly_wallet_strict = [0] * 24
+    hourly_ymir_strict = [0] * 24
     matched_events: list[dict[str, Any]] = []
     ordinary_fine_examples: list[dict[str, str]] = []
 
@@ -379,6 +451,41 @@ def _analyze_entries(
         senders_counter[msg["sender"]] += 1
         if IDORU_SENDER_RE.match(sender_low):
             idoru_count += 1
+            ymir = classify_ymir_request(msg["body"])
+            if ymir["strict"]:
+                if ymir["give"]:
+                    ymir_give_msgs += 1
+                else:
+                    ymir_where_msgs += 1
+                monthly[msg["month"]]["ymir_strict"] += 1
+                hourly_ymir_strict[msg["hour"]] += 1
+            elif ymir["variant"]:
+                ymir_variant_msgs += 1
+                monthly[msg["month"]]["ymir_variant"] += 1
+            elif ymir["mentions"]:
+                ymir_other_mentions += 1
+            if ymir["categories"]:
+                matched_events.append(
+                    {
+                        "id": idx,
+                        "ts": msg["ts"],
+                        "month": msg["month"],
+                        "hour": msg["hour"],
+                        "sender": msg["sender"],
+                        "body": msg["body"],
+                        "file": msg["file"],
+                        "categories": ymir["categories"],
+                        "strict_isk": False,
+                        "inclusive_isk": False,
+                        "strict_fine": False,
+                        "inclusive_fine": False,
+                        "strict_wallet": False,
+                        "inclusive_wallet": False,
+                        "strict_ymir": ymir["strict"],
+                        "inclusive_ymir": ymir["strict"] or ymir["variant"],
+                        "context": _context_window(messages, idx),
+                    }
+                )
         if sender_low not in TARGET_SENDERS:
             continue
 
@@ -430,17 +537,6 @@ def _analyze_entries(
             monthly[msg["month"]]["wallet_raid_variant"] += 1
 
         if cls["categories"]:
-            ctx_start = max(0, idx - 2)
-            ctx_end = min(len(messages), idx + 3)
-            context = [
-                {
-                    "ts": messages[j]["ts"],
-                    "sender": messages[j]["sender"],
-                    "body": messages[j]["body"],
-                    "is_target": j == idx,
-                }
-                for j in range(ctx_start, ctx_end)
-            ]
             matched_events.append(
                 {
                     "id": idx,
@@ -457,7 +553,9 @@ def _analyze_entries(
                     "inclusive_fine": cls["explicit_idoru_fine"] or cls["contextual_fine"],
                     "strict_wallet": cls["strict_wallet"],
                     "inclusive_wallet": cls["strict_wallet"] or cls["variant_wallet"],
-                    "context": context,
+                    "strict_ymir": False,
+                    "inclusive_ymir": False,
+                    "context": _context_window(messages, idx),
                 }
             )
 
@@ -467,6 +565,9 @@ def _analyze_entries(
     if messages:
         span_days = max(1, (messages[-1]["dt"] - messages[0]["dt"]).days + 1)
     span_weeks = round(span_days / 7.0, 1)
+
+    ymir_strict_msgs = ymir_give_msgs + ymir_where_msgs
+    ymir_inclusive_msgs = ymir_strict_msgs + ymir_variant_msgs
 
     strict_isk_total_msgs = sum(1 for e in matched_events if e["strict_isk"])
     inclusive_isk_total_msgs = sum(1 for e in matched_events if e["inclusive_isk"])
@@ -494,7 +595,7 @@ def _analyze_entries(
                 {"sender": s, "count": c} for s, c in senders_counter.most_common(6)
             ],
             "note": (
-                "Matched Jabber nick 'Lavender' and mentions of 'idoru'."
+                "Matched Jabber nick 'Lavender', mentions of 'idoru', and Ymir requests from idoru."
             ),
         },
         "summary": {
@@ -546,6 +647,20 @@ def _analyze_entries(
                     2,
                 ),
             },
+            "ymir": {
+                "strict_total_msgs": ymir_strict_msgs,
+                "give_msgs": ymir_give_msgs,
+                "where_msgs": ymir_where_msgs,
+                "variant_msgs": ymir_variant_msgs,
+                "inclusive_total_msgs": ymir_inclusive_msgs,
+                "other_mentions": ymir_other_mentions,
+                "pct_of_idoru_strict": round(
+                    (ymir_strict_msgs / idoru_count * 100) if idoru_count else 0, 2
+                ),
+                "pct_of_idoru_inclusive": round(
+                    (ymir_inclusive_msgs / idoru_count * 100) if idoru_count else 0, 2
+                ),
+            },
             "both_isk_and_fine_msgs": both_isk_and_fine,
         },
         "monthly": [
@@ -555,6 +670,7 @@ def _analyze_entries(
             "isk_strict": hourly_isk_strict,
             "fine_all": hourly_fine_all,
             "wallet_strict": hourly_wallet_strict,
+            "ymir_strict": hourly_ymir_strict,
         },
         "events": list(reversed(matched_events)),  # newest first by default
         "ordinary_fine_excluded": ordinary_fine_examples,

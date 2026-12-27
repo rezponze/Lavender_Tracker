@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web server for the Lavender ISK, Fine & Wallet Raid Tracker."""
+"""Local web server for the Lavender ISK, Fine, Wallet Raid & Ymir Tracker."""
 
 from __future__ import annotations
 
@@ -74,6 +74,16 @@ def _empty_payload(default_log_dir: str) -> dict:
                 "pct_of_lavender_strict": 0,
                 "pct_of_lavender_inclusive": 0,
             },
+            "ymir": {
+                "strict_total_msgs": 0,
+                "give_msgs": 0,
+                "where_msgs": 0,
+                "variant_msgs": 0,
+                "inclusive_total_msgs": 0,
+                "other_mentions": 0,
+                "pct_of_idoru_strict": 0,
+                "pct_of_idoru_inclusive": 0,
+            },
             "both_isk_and_fine_msgs": 0,
         },
         "monthly": [],
@@ -81,6 +91,7 @@ def _empty_payload(default_log_dir: str) -> dict:
             "isk_strict": [0] * 24,
             "fine_all": [0] * 24,
             "wallet_strict": [0] * 24,
+            "ymir_strict": [0] * 24,
         },
         "events": [],
         "ordinary_fine_excluded": [],
@@ -296,6 +307,7 @@ def print_summary(log_dir: str) -> None:
     isk = data["summary"]["isk"]
     fine = data["summary"]["fine"]
     wallet = data["summary"]["wallet"]
+    ymir = data["summary"]["ymir"]
     print(f"Logs scanned: {meta['file_count']} files ({meta['date_start']} -> {meta['date_end']})")
     print(
         f"Messages: {meta['unique_messages']:,} unique "
@@ -325,10 +337,18 @@ def print_summary(log_dir: str) -> None:
         f"corp wallet raids (incl. corp cash/variants): {wallet['inclusive_total_msgs']} messages "
         f"(+{wallet['variant_msgs']} variants)"
     )
+    print(
+        f"idoru Ymir requests (strict): {ymir['strict_total_msgs']} messages "
+        f"({ymir['give_msgs']} gib/give, {ymir['where_msgs']} 'where are my')"
+    )
+    print(
+        f"idoru Ymir requests (incl. variants): {ymir['inclusive_total_msgs']} messages "
+        f"(+{ymir['variant_msgs']} variants, {ymir['other_mentions']} other Ymir mentions not counted)"
+    )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Lavender ISK, Fine & Wallet Raid Tracker")
+    ap = argparse.ArgumentParser(description="Lavender ISK, Fine, Wallet Raid & Ymir Tracker")
     ap.add_argument(
         "--log-dir",
         default=DEFAULT_LOG_DIR,
@@ -351,7 +371,7 @@ def main() -> None:
 
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cache))
     url = f"http://{args.host}:{args.port}"
-    print(f"Lavender ISK, Fine & Wallet Raid Tracker running at {url}")
+    print(f"Lavender ISK, Fine, Wallet Raid & Ymir Tracker running at {url}")
     if args.log_dir:
         print(f"Reading logs from: {args.log_dir}")
     else:

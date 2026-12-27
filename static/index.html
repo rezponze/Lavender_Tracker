@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lavender ISK, Fine &amp; Wallet Raid Tracker</title>
+  <title>Lavender ISK, Fine, Wallet Raid &amp; Ymir Tracker</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
             <span class="dot"></span>
             Pidgin / libpurple Jabber Logs
           </div>
-          <h1>Lavender <span class="accent-gold">ISK</span>, <span class="accent-lav">Fine</span> &amp; <span class="accent-coral">Wallet Raid</span> Tracker</h1>
+          <h1>Lavender <span class="accent-gold">ISK</span>, <span class="accent-lav">Fine</span>, <span class="accent-coral">Wallet Raid</span> &amp; <span class="accent-sky">Ymir</span> Tracker</h1>
           <p class="subtitle" id="subtitle">Scanning Jabber chat logs…</p>
         </div>
       </div>
@@ -78,6 +78,16 @@
         <div class="kpi-breakdown" id="kpi-wallet-breakdown"></div>
       </article>
 
+      <article class="card kpi-card kpi-sky">
+        <div class="kpi-label">
+          <span>Idoru wants a Ymir</span>
+          <span class="badge badge-sky" id="ymir-mode-badge">Explicit</span>
+        </div>
+        <div class="kpi-value" id="kpi-ymir-total">—</div>
+        <div class="kpi-meta" id="kpi-ymir-rate">—</div>
+        <div class="kpi-breakdown" id="kpi-ymir-breakdown"></div>
+      </article>
+
       <article class="card kpi-card kpi-neutral">
         <div class="kpi-label">
           <span>Lavender Share</span>
@@ -97,6 +107,7 @@
             <span class="leg-item"><i class="sw sw-gold"></i>ISK begs</span>
             <span class="leg-item"><i class="sw sw-lav"></i>Idoru fines</span>
             <span class="leg-item"><i class="sw sw-coral"></i>Wallet raids</span>
+            <span class="leg-item"><i class="sw sw-sky"></i>Ymir requests</span>
           </div>
         </div>
         <div class="chart-wrap" id="monthly-chart"></div>
@@ -104,11 +115,12 @@
 
       <article class="card chart-card">
         <div class="card-head">
-          <h2>Time of Day (Local Log Time)</h2>
+          <h2>Time of Day (Log Time)</h2>
           <div class="legend">
             <span class="leg-item"><i class="sw sw-gold"></i>ISK</span>
             <span class="leg-item"><i class="sw sw-lav"></i>Fines</span>
-            <span class="leg-item"><i class="sw sw-coral"></i>Wallet raids</span>
+            <span class="leg-item"><i class="sw sw-coral"></i>Raids</span>
+            <span class="leg-item"><i class="sw sw-sky"></i>Ymirs</span>
           </div>
         </div>
         <div class="chart-wrap" id="hourly-chart"></div>
@@ -137,6 +149,8 @@
         <button type="button" class="chip" data-filter="fined">uses "fined"</button>
         <button type="button" class="chip" data-filter="wallet_raid">corp wallet raid</button>
         <button type="button" class="chip" data-filter="wallet_variant">wallet / corp cash variants</button>
+        <button type="button" class="chip" data-filter="ymir_request">idoru wants Ymir</button>
+        <button type="button" class="chip" data-filter="ymir_variant">Ymir variants</button>
       </div>
 
       <div class="table-wrap">
@@ -170,7 +184,7 @@
 
     <footer class="site-footer">
       <span id="footer-updated">—</span>
-      <span>Tip: Strict mode matches exact phrases (<code>give isk</code>, <code>gimme isk</code>), explicit <code>idoru</code> + <code>fine/fined</code>, and direct raids/thefts targeting the <code>corp wallet</code>.</span>
+      <span>Tip: Strict mode matches exact phrases (<code>give isk</code>, <code>gimme isk</code>), explicit <code>idoru</code> + <code>fine/fined</code>, direct raids/thefts targeting the <code>corp wallet</code>, and idoru saying <code>gib Ymir</code> or <code>where are my Ymirs</code>.</span>
     </footer>
   </div>
 
