@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lavender ISK, Fine &amp; Wallet Raid Tracker</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <div class="hero-left">
+        <div class="hero-avatar">
+          <img src="/lavender-square.gif" alt="Lavender dancing raccoon" width="84" height="84">
+        </div>
+        <div class="hero-title-group">
+          <div class="eyebrow">
+            <span class="dot"></span>
+            Pidgin / libpurple Jabber Logs
+          </div>
+          <h1>Lavender <span class="accent-gold">ISK</span>, <span class="accent-lav">Fine</span> &amp; <span class="accent-coral">Wallet Raid</span> Tracker</h1>
+          <p class="subtitle" id="subtitle">Scanning Jabber chat logs…</p>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <div class="segmented" role="group" aria-label="Matching mode">
+          <button type="button" class="seg-btn active" data-mode="strict" id="mode-strict">Strict</button>
+          <button type="button" class="seg-btn" data-mode="inclusive" id="mode-inclusive">Inclusive</button>
+        </div>
+        <button type="button" class="btn btn-secondary" id="choose-log-btn" title="Choose a different log file or folder">Choose Log</button>
+        <button type="button" class="btn btn-secondary" id="export-btn" title="Export visible messages to CSV">Export CSV</button>
+        <button type="button" class="btn btn-primary" id="refresh-btn">Rescan Logs</button>
+      </div>
+    </header>
+
+    <div class="info-strip" id="info-strip">
+      <span id="meta-source" class="meta-source">Source: —</span>
+      <span class="sep">•</span>
+      <span id="meta-files">Files: —</span>
+      <span class="sep">•</span>
+      <span id="meta-dedupe">Deduped: —</span>
+      <span class="sep">•</span>
+      <span id="meta-range">Range: —</span>
+      <span class="sep">•</span>
+      <span class="alias-note">Tracks <strong>Lavender</strong> &amp; <strong>idoru</strong></span>
+    </div>
+
+    <div class="error-banner" id="error-banner" hidden></div>
+
+    <section class="kpi-grid">
+      <article class="card kpi-card kpi-gold">
+        <div class="kpi-label">
+          <span>"give isk" / "gimme isk"</span>
+          <span class="badge badge-gold" id="isk-mode-badge">Exact</span>
+        </div>
+        <div class="kpi-value" id="kpi-isk-total">—</div>
+        <div class="kpi-meta" id="kpi-isk-rate">—</div>
+        <div class="kpi-breakdown" id="kpi-isk-breakdown"></div>
+      </article>
+
+      <article class="card kpi-card kpi-lav">
+        <div class="kpi-label">
+          <span>Idoru "fined" / "fine"</span>
+          <span class="badge badge-lav" id="fine-mode-badge">Explicit</span>
+        </div>
+        <div class="kpi-value" id="kpi-fine-total">—</div>
+        <div class="kpi-meta" id="kpi-fine-rate">—</div>
+        <div class="kpi-breakdown" id="kpi-fine-breakdown"></div>
+      </article>
+
+      <article class="card kpi-card kpi-coral">
+        <div class="kpi-label">
+          <span>Corp Wallet Raids</span>
+          <span class="badge badge-coral" id="wallet-mode-badge">Explicit</span>
+        </div>
+        <div class="kpi-value" id="kpi-wallet-total">—</div>
+        <div class="kpi-meta" id="kpi-wallet-rate">—</div>
+        <div class="kpi-breakdown" id="kpi-wallet-breakdown"></div>
+      </article>
+
+      <article class="card kpi-card kpi-neutral">
+        <div class="kpi-label">
+          <span>Lavender Share</span>
+          <span class="badge badge-muted">Activity</span>
+        </div>
+        <div class="kpi-value" id="kpi-lav-msgs">—</div>
+        <div class="kpi-meta" id="kpi-lav-meta">—</div>
+        <div class="kpi-breakdown" id="kpi-lav-breakdown"></div>
+      </article>
+    </section>
+
+    <section class="charts-grid">
+      <article class="card chart-card">
+        <div class="card-head">
+          <h2>Monthly Timeline</h2>
+          <div class="legend">
+            <span class="leg-item"><i class="sw sw-gold"></i>ISK begs</span>
+            <span class="leg-item"><i class="sw sw-lav"></i>Idoru fines</span>
+            <span class="leg-item"><i class="sw sw-coral"></i>Wallet raids</span>
+          </div>
+        </div>
+        <div class="chart-wrap" id="monthly-chart"></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-head">
+          <h2>Time of Day (Local Log Time)</h2>
+          <div class="legend">
+            <span class="leg-item"><i class="sw sw-gold"></i>ISK</span>
+            <span class="leg-item"><i class="sw sw-lav"></i>Fines</span>
+            <span class="leg-item"><i class="sw sw-coral"></i>Wallet raids</span>
+          </div>
+        </div>
+        <div class="chart-wrap" id="hourly-chart"></div>
+      </article>
+    </section>
+
+    <section class="card table-card">
+      <div class="table-toolbar">
+        <div>
+          <h2>Matched Messages <span class="count-pill" id="table-count">0</span></h2>
+          <p class="hint">Click any row to inspect the surrounding chat context (±2 messages).</p>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" id="search-input" placeholder="Search message text or date…" aria-label="Search messages">
+          <button type="button" class="btn btn-secondary btn-sm" id="sort-btn">Newest first ↓</button>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="filter-bar">
+        <button type="button" class="chip active" data-filter="all">All matched</button>
+        <button type="button" class="chip" data-filter="give_isk">give isk</button>
+        <button type="button" class="chip" data-filter="gimme_isk">gimme isk</button>
+        <button type="button" class="chip" data-filter="isk_variant">iskies / variants</button>
+        <button type="button" class="chip" data-filter="idoru_fine_explicit">idoru + fine (explicit)</button>
+        <button type="button" class="chip" data-filter="idoru_fine_context">contextual fine</button>
+        <button type="button" class="chip" data-filter="fined">uses "fined"</button>
+        <button type="button" class="chip" data-filter="wallet_raid">corp wallet raid</button>
+        <button type="button" class="chip" data-filter="wallet_variant">wallet / corp cash variants</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 170px;">Timestamp</th>
+              <th style="width: 210px;">Tags</th>
+              <th>Message</th>
+            </tr>
+          </thead>
+          <tbody id="events-tbody"></tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <span id="showing-label">Showing 0 messages</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="show-more-btn" hidden>Show all</button>
+      </div>
+    </section>
+
+    <details class="card audit-card" id="excluded-details">
+      <summary>
+        <span>Excluded ordinary English uses of "fine"</span>
+        <span class="badge badge-muted" id="excluded-count">0</span>
+      </summary>
+      <p class="hint" style="margin-top: 8px;">
+        These Lavender messages contain the word "fine" without mentioning idoru and were excluded from penalty counts in Inclusive mode.
+      </p>
+      <ul class="excluded-list" id="excluded-list"></ul>
+    </details>
+
+    <footer class="site-footer">
+      <span id="footer-updated">—</span>
+      <span>Tip: Strict mode matches exact phrases (<code>give isk</code>, <code>gimme isk</code>), explicit <code>idoru</code> + <code>fine/fined</code>, and direct raids/thefts targeting the <code>corp wallet</code>.</span>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop" id="source-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="source-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="source-modal-title">Choose Log Source</h2>
+          <p class="hint">Pick one or more Pidgin HTML log files, choose a log folder, or load a local path on disk.</p>
+        </div>
+        <button type="button" class="icon-btn" id="close-source-btn" aria-label="Close">×</button>
+      </div>
+
+      <div class="source-pickers">
+        <label class="picker-card" for="log-file-input">
+          <span class="picker-title">Pick HTML log file(s)</span>
+          <span class="picker-desc">Select one or more <code>.html</code> / <code>.htm</code> chat logs</span>
+        </label>
+        <input type="file" id="log-file-input" accept=".html,.htm" multiple hidden>
+
+        <label class="picker-card" for="log-dir-input">
+          <span class="picker-title">Pick a log folder</span>
+          <span class="picker-desc">Scan all HTML logs inside a chat room folder</span>
+        </label>
+        <input type="file" id="log-dir-input" webkitdirectory multiple hidden>
+      </div>
+
+      <div class="modal-divider"><span>or load a local file or folder path</span></div>
+
+      <div class="path-row">
+        <input type="text" id="log-path-input" placeholder="/path/to/log.html or /path/to/logs/" aria-label="Local log path">
+        <button type="button" class="btn btn-primary" id="load-path-btn">Load Path</button>
+      </div>
+
+      <div class="source-status" id="source-status" hidden></div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="reset-source-btn">Use Default Logs</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="cancel-source-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
