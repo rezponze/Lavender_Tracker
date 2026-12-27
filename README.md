@@ -1,3 +1,5 @@
+![Lavender Tracker dashboard](Lavender_Tracker.png)
+
 # Lavender ISK, Fine & Wallet Raid Tracker
 
 Zero-dependency Python + web dashboard that parses Pidgin/libpurple Jabber HTML chat logs, removes overlapping XMPP MUC history duplicates, and counts:
