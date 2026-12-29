@@ -19,6 +19,9 @@
   --sky: #38bdf8;
   --sky-soft: rgba(56, 189, 248, 0.14);
   --sky-border: rgba(56, 189, 248, 0.35);
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.14);
+  --green-border: rgba(34, 197, 94, 0.35);
   --teal: #5eead4;
   --teal-soft: rgba(94, 234, 212, 0.12);
   --danger: #f87171;
@@ -117,6 +120,7 @@ h1 {
 .accent-lav { color: var(--lav); }
 .accent-coral { color: var(--coral); }
 .accent-sky { color: var(--sky); }
+.accent-green { color: var(--green); }
 
 .subtitle {
   margin: 6px 0 0;
@@ -244,13 +248,10 @@ h1 {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
-
-.kpi-grid > .kpi-card { grid-column: span 2; }
-.kpi-grid > .kpi-card:nth-child(n + 4) { grid-column: span 3; }
 
 .kpi-card {
   position: relative;
@@ -271,6 +272,7 @@ h1 {
 .kpi-lav::before { background: linear-gradient(90deg, var(--lav), transparent); }
 .kpi-coral::before { background: linear-gradient(90deg, var(--coral), transparent); }
 .kpi-sky::before { background: linear-gradient(90deg, var(--sky), transparent); }
+.kpi-green::before { background: linear-gradient(90deg, var(--green), transparent); }
 .kpi-neutral::before { background: linear-gradient(90deg, var(--teal), transparent); }
 
 .kpi-label {
@@ -296,6 +298,7 @@ h1 {
 .kpi-lav .kpi-value { color: var(--lav); }
 .kpi-coral .kpi-value { color: var(--coral); }
 .kpi-sky .kpi-value { color: var(--sky); }
+.kpi-green .kpi-value { color: var(--green); }
 .kpi-neutral .kpi-value { color: var(--text); }
 
 .kpi-meta {
@@ -338,18 +341,20 @@ h1 {
 .badge-lav { background: var(--lav-soft); color: var(--lav); border: 1px solid var(--lav-border); }
 .badge-coral { background: var(--coral-soft); color: var(--coral); border: 1px solid var(--coral-border); }
 .badge-sky { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky-border); }
+.badge-green { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-border); }
 .badge-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
 /* Charts */
 .charts-grid {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -368,6 +373,7 @@ h1 {
 
 .legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   font-size: 12px;
@@ -391,6 +397,7 @@ h1 {
 .sw-lav { background: var(--lav); }
 .sw-coral { background: var(--coral); }
 .sw-sky { background: var(--sky); }
+.sw-green { background: var(--green); }
 
 .chart-wrap {
   width: 100%;
@@ -562,7 +569,9 @@ td.ts-cell {
 .tag-wallet { background: var(--coral-soft); color: var(--coral); border: 1px solid var(--coral-border); }
 .tag-wallet-var { background: rgba(251, 113, 133, 0.08); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.24); }
 .tag-ymir { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky-border); }
+.tag-vargur { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-border); }
 .tag-ymir-var { background: rgba(56, 189, 248, 0.08); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.24); }
+.tag-vargur-var { background: rgba(34, 197, 94, 0.08); color: #bbf7d0; border: 1px solid rgba(34, 197, 94, 0.24); }
 
 mark.hl-gold {
   background: rgba(245, 196, 81, 0.26);
@@ -588,6 +597,13 @@ mark.hl-coral {
 mark.hl-sky {
   background: rgba(56, 189, 248, 0.28);
   color: #e0f2fe;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+mark.hl-green {
+  background: rgba(34, 197, 94, 0.28);
+  color: #dcfce7;
   border-radius: 3px;
   padding: 0 2px;
 }
@@ -917,9 +933,6 @@ tr.context-row td {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .kpi-grid > .kpi-card,
-  .kpi-grid > .kpi-card:nth-child(n + 4) { grid-column: auto; }
-  .kpi-grid > .kpi-card:last-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 920px) {
@@ -933,10 +946,6 @@ tr.context-row td {
 }
 
 @media (max-width: 600px) {
-  .card-head,
-  .legend {
-    flex-wrap: wrap;
-  }
   .kpi-grid,
   .source-pickers {
     grid-template-columns: 1fr;

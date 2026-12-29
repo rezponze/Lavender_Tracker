@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web server for the Lavender ISK, Fine, Wallet Raid & Ymir Tracker."""
+"""Local web server for the Lavender ISK, Fine, Wallet Raid, Ymir & Vargur Tracker."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from parser import DEFAULT_LOG_DIR, analyze_log_contents, analyze_logs
+from parser import DEFAULT_LOG_DIR, REQUESTED_SHIPS, analyze_log_contents, analyze_logs
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 MAX_UPLOAD_BYTES = 120 * 1024 * 1024  # 120 MB safety cap for local browser uploads
@@ -84,6 +84,16 @@ def _empty_payload(default_log_dir: str) -> dict:
                 "pct_of_idoru_strict": 0,
                 "pct_of_idoru_inclusive": 0,
             },
+            "vargur": {
+                "strict_total_msgs": 0,
+                "give_msgs": 0,
+                "where_msgs": 0,
+                "variant_msgs": 0,
+                "inclusive_total_msgs": 0,
+                "other_mentions": 0,
+                "pct_of_idoru_strict": 0,
+                "pct_of_idoru_inclusive": 0,
+            },
             "both_isk_and_fine_msgs": 0,
         },
         "monthly": [],
@@ -92,6 +102,7 @@ def _empty_payload(default_log_dir: str) -> dict:
             "fine_all": [0] * 24,
             "wallet_strict": [0] * 24,
             "ymir_strict": [0] * 24,
+            "vargur_strict": [0] * 24,
         },
         "events": [],
         "ordinary_fine_excluded": [],
@@ -307,7 +318,6 @@ def print_summary(log_dir: str) -> None:
     isk = data["summary"]["isk"]
     fine = data["summary"]["fine"]
     wallet = data["summary"]["wallet"]
-    ymir = data["summary"]["ymir"]
     print(f"Logs scanned: {meta['file_count']} files ({meta['date_start']} -> {meta['date_end']})")
     print(
         f"Messages: {meta['unique_messages']:,} unique "
@@ -337,18 +347,21 @@ def print_summary(log_dir: str) -> None:
         f"corp wallet raids (incl. corp cash/variants): {wallet['inclusive_total_msgs']} messages "
         f"(+{wallet['variant_msgs']} variants)"
     )
-    print(
-        f"idoru Ymir requests (strict): {ymir['strict_total_msgs']} messages "
-        f"({ymir['give_msgs']} gib/give, {ymir['where_msgs']} 'where are my')"
-    )
-    print(
-        f"idoru Ymir requests (incl. variants): {ymir['inclusive_total_msgs']} messages "
-        f"(+{ymir['variant_msgs']} variants, {ymir['other_mentions']} other Ymir mentions not counted)"
-    )
+    for ship in REQUESTED_SHIPS:
+        req = data["summary"][ship]
+        name = ship.capitalize()
+        print(
+            f"idoru {name} requests (strict): {req['strict_total_msgs']} messages "
+            f"({req['give_msgs']} gib/give, {req['where_msgs']} 'where are my')"
+        )
+        print(
+            f"idoru {name} requests (incl. variants): {req['inclusive_total_msgs']} messages "
+            f"(+{req['variant_msgs']} variants, {req['other_mentions']} other {name} mentions not counted)"
+        )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Lavender ISK, Fine, Wallet Raid & Ymir Tracker")
+    ap = argparse.ArgumentParser(description="Lavender ISK, Fine, Wallet Raid, Ymir & Vargur Tracker")
     ap.add_argument(
         "--log-dir",
         default=DEFAULT_LOG_DIR,
@@ -371,7 +384,7 @@ def main() -> None:
 
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cache))
     url = f"http://{args.host}:{args.port}"
-    print(f"Lavender ISK, Fine, Wallet Raid & Ymir Tracker running at {url}")
+    print(f"Lavender ISK, Fine, Wallet Raid, Ymir & Vargur Tracker running at {url}")
     if args.log_dir:
         print(f"Reading logs from: {args.log_dir}")
     else:

@@ -22,6 +22,8 @@
     wallet_variant: { label: "wallet / corp cash", cls: "tag-wallet-var" },
     ymir_request: { label: "idoru wants Ymir", cls: "tag-ymir" },
     ymir_variant: { label: "Ymir variant", cls: "tag-ymir-var" },
+    vargur_request: { label: "idoru wants Vargur", cls: "tag-vargur" },
+    vargur_variant: { label: "Vargur variant", cls: "tag-vargur-var" },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -52,8 +54,9 @@
       /\b(corp\s+wallet|raid(?:ing|ed|s)?|radi|pil[fg]er(?:ing|ed)?|pillag(?:e|ing|ed)|ransack(?:ing|ed)?|corp\s+(?:cash|funds?|isk))\b/gi,
       '<mark class="hl-coral">$1</mark>'
     );
-    // Highlight Ymir requests
+    // Highlight ship requests
     html = html.replace(/\b(ymirs?)\b/gi, '<mark class="hl-sky">$1</mark>');
+    html = html.replace(/\b(vargurs?)\b/gi, '<mark class="hl-green">$1</mark>');
     if (searchTerm) {
       const safe = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       try {
@@ -146,7 +149,7 @@
 
   function renderKPIs() {
     const { meta, summary } = state.data;
-    const { isk, fine, wallet, ymir } = summary;
+    const { isk, fine, wallet } = summary;
     const isInc = state.mode === "inclusive";
 
     // ISK card
@@ -191,18 +194,21 @@
       `<span class="mini-stat">variants <strong>+${fmt(wallet.variant_msgs)}</strong></span>`,
     ].join("");
 
-    // Ymir card (share is of idoru's messages, not Lavender's)
-    const ymirTotal = isInc ? ymir.inclusive_total_msgs : ymir.strict_total_msgs;
-    const ymirPct = isInc ? ymir.pct_of_idoru_inclusive : ymir.pct_of_idoru_strict;
-    const ymirPerWk = meta.span_weeks ? (ymirTotal / meta.span_weeks).toFixed(1) : "0";
-    $("ymir-mode-badge").textContent = isInc ? "Incl. variants" : "Explicit";
-    $("kpi-ymir-total").textContent = fmt(ymirTotal);
-    $("kpi-ymir-rate").textContent = `${ymirPct}% of idoru's messages · ~${ymirPerWk}/week`;
-    $("kpi-ymir-breakdown").innerHTML = [
-      `<span class="mini-stat">gib/give <strong>${fmt(ymir.give_msgs)}</strong></span>`,
-      `<span class="mini-stat">"where are my" <strong>${fmt(ymir.where_msgs)}</strong></span>`,
-      `<span class="mini-stat">variants <strong>+${fmt(ymir.variant_msgs)}</strong></span>`,
-    ].join("");
+    // Ship request cards (shares are of idoru's messages, not Lavender's)
+    ["ymir", "vargur"].forEach((ship) => {
+      const req = summary[ship];
+      const total = isInc ? req.inclusive_total_msgs : req.strict_total_msgs;
+      const pct = isInc ? req.pct_of_idoru_inclusive : req.pct_of_idoru_strict;
+      const perWk = meta.span_weeks ? (total / meta.span_weeks).toFixed(1) : "0";
+      $(`${ship}-mode-badge`).textContent = isInc ? "Incl. variants" : "Explicit";
+      $(`kpi-${ship}-total`).textContent = fmt(total);
+      $(`kpi-${ship}-rate`).textContent = `${pct}% of idoru's messages · ~${perWk}/week`;
+      $(`kpi-${ship}-breakdown`).innerHTML = [
+        `<span class="mini-stat">gib/give <strong>${fmt(req.give_msgs)}</strong></span>`,
+        `<span class="mini-stat">"where are my" <strong>${fmt(req.where_msgs)}</strong></span>`,
+        `<span class="mini-stat">variants <strong>+${fmt(req.variant_msgs)}</strong></span>`,
+      ].join("");
+    });
 
     // Activity card
     const lavShare = meta.unique_messages
@@ -239,17 +245,18 @@
       fine: m.idoru_fine_explicit + (isInc ? m.idoru_fine_context : 0),
       wallet: (m.wallet_raid_strict || 0) + (isInc ? m.wallet_raid_variant || 0 : 0),
       ymir: m.ymir_strict + (isInc ? m.ymir_variant : 0),
+      vargur: m.vargur_strict + (isInc ? m.vargur_variant : 0),
     }));
 
-    const maxVal = Math.max(4, ...rows.map((r) => Math.max(r.isk, r.fine, r.wallet, r.ymir)));
+    const maxVal = Math.max(4, ...rows.map((r) => Math.max(r.isk, r.fine, r.wallet, r.ymir, r.vargur)));
     const yMax = Math.ceil(maxVal / 5) * 5;
     const groupW = innerW / rows.length;
     const gap = 3;
-    const barW = Math.min(18, Math.max(5, (groupW * 0.78 - gap * 3) / 4));
-    const totalGroupBarW = barW * 4 + gap * 3;
+    const barW = Math.min(18, Math.max(5, (groupW * 0.78 - gap * 4) / 5));
+    const totalGroupBarW = barW * 5 + gap * 4;
 
     const gridSteps = 4;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly ISK begs, idoru fines, corp wallet raids, and Ymir requests">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly ISK begs, idoru fines, corp wallet raids, and Ymir and Vargur requests">`;
     for (let i = 0; i <= gridSteps; i++) {
       const val = Math.round((yMax / gridSteps) * i);
       const y = pad.top + innerH - (val / yMax) * innerH;
@@ -264,10 +271,12 @@
       const fineH = (r.fine / yMax) * innerH;
       const walletH = (r.wallet / yMax) * innerH;
       const ymirH = (r.ymir / yMax) * innerH;
+      const vargurH = (r.vargur / yMax) * innerH;
       const iskX = startX;
       const fineX = startX + barW + gap;
       const walletX = startX + (barW + gap) * 2;
       const ymirX = startX + (barW + gap) * 3;
+      const vargurX = startX + (barW + gap) * 4;
 
       svg += `<g class="bar-hover" data-idx="${idx}">`;
       svg += `<rect x="${cx - groupW / 2}" y="${pad.top}" width="${groupW}" height="${innerH}" fill="transparent"/>`;
@@ -275,6 +284,7 @@
       svg += `<rect x="${fineX}" y="${pad.top + innerH - fineH}" width="${barW}" height="${Math.max(fineH, r.fine ? 2 : 0)}" rx="3" fill="#b794f4"/>`;
       svg += `<rect x="${walletX}" y="${pad.top + innerH - walletH}" width="${barW}" height="${Math.max(walletH, r.wallet ? 2 : 0)}" rx="3" fill="#fb7185"/>`;
       svg += `<rect x="${ymirX}" y="${pad.top + innerH - ymirH}" width="${barW}" height="${Math.max(ymirH, r.ymir ? 2 : 0)}" rx="3" fill="#38bdf8"/>`;
+      svg += `<rect x="${vargurX}" y="${pad.top + innerH - vargurH}" width="${barW}" height="${Math.max(vargurH, r.vargur ? 2 : 0)}" rx="3" fill="#22c55e"/>`;
       svg += `<text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#8f96ae" font-size="11">${escapeHtml(r.label)}</text>`;
       svg += `</g>`;
     });
@@ -289,6 +299,7 @@
           { label: "Idoru fines", value: `${r.fine}`, color: "#b794f4" },
           { label: "Wallet raids", value: `${r.wallet}`, color: "#fb7185" },
           { label: "Ymir requests", value: `${r.ymir}`, color: "#38bdf8" },
+          { label: "Vargur requests", value: `${r.vargur}`, color: "#22c55e" },
         ]);
       });
       el.addEventListener("mouseleave", hideTooltip);
@@ -303,6 +314,7 @@
     const fine = new Array(24).fill(0);
     const wallet = new Array(24).fill(0);
     const ymir = new Array(24).fill(0);
+    const vargur = new Array(24).fill(0);
 
     events.forEach((ev) => {
       const hitIsk = isInc ? ev.inclusive_isk : ev.strict_isk;
@@ -312,6 +324,7 @@
       if (hitFine) fine[ev.hour] += 1;
       if (hitWallet) wallet[ev.hour] += 1;
       if (isInc ? ev.inclusive_ymir : ev.strict_ymir) ymir[ev.hour] += 1;
+      if (isInc ? ev.inclusive_vargur : ev.strict_vargur) vargur[ev.hour] += 1;
     });
 
     const W = 450;
@@ -320,12 +333,12 @@
     const innerW = W - pad.left - pad.right;
     const innerH = H - pad.top - pad.bottom;
 
-    const totals = isk.map((v, i) => v + fine[i] + wallet[i] + ymir[i]);
+    const totals = isk.map((v, i) => v + fine[i] + wallet[i] + ymir[i] + vargur[i]);
     const maxVal = Math.max(2, ...totals);
     const stepW = innerW / 24;
     const barW = Math.max(6, stepW * 0.68);
 
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hourly distribution of ISK begs, fines, corp wallet raids, and Ymir requests">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hourly distribution of ISK begs, fines, corp wallet raids, and Ymir and Vargur requests">`;
     for (let i = 0; i <= 2; i++) {
       const val = Math.round((maxVal / 2) * i);
       const y = pad.top + innerH - (val / maxVal) * innerH;
@@ -339,12 +352,14 @@
       const fineH = (fine[h] / maxVal) * innerH;
       const walletH = (wallet[h] / maxVal) * innerH;
       const ymirH = (ymir[h] / maxVal) * innerH;
+      const vargurH = (vargur[h] / maxVal) * innerH;
       svg += `<g class="bar-hover" data-hour="${h}">`;
       svg += `<rect x="${pad.left + h * stepW}" y="${pad.top}" width="${stepW}" height="${innerH}" fill="transparent"/>`;
       svg += `<rect x="${x}" y="${pad.top + innerH - iskH}" width="${barW}" height="${iskH}" rx="2" fill="#f5c451"/>`;
       svg += `<rect x="${x}" y="${pad.top + innerH - iskH - fineH}" width="${barW}" height="${fineH}" rx="2" fill="#b794f4"/>`;
       svg += `<rect x="${x}" y="${pad.top + innerH - iskH - fineH - walletH}" width="${barW}" height="${walletH}" rx="2" fill="#fb7185"/>`;
       svg += `<rect x="${x}" y="${pad.top + innerH - iskH - fineH - walletH - ymirH}" width="${barW}" height="${ymirH}" rx="2" fill="#38bdf8"/>`;
+      svg += `<rect x="${x}" y="${pad.top + innerH - iskH - fineH - walletH - ymirH - vargurH}" width="${barW}" height="${vargurH}" rx="2" fill="#22c55e"/>`;
       if (h % 3 === 0) {
         svg += `<text x="${x + barW / 2}" y="${H - 12}" text-anchor="middle" fill="#8f96ae" font-size="10.5">${String(h).padStart(2, "0")}</text>`;
       }
@@ -362,6 +377,7 @@
           { label: "Idoru fines", value: `${fine[h]}`, color: "#b794f4" },
           { label: "Wallet raids", value: `${wallet[h]}`, color: "#fb7185" },
           { label: "Ymir requests", value: `${ymir[h]}`, color: "#38bdf8" },
+          { label: "Vargur requests", value: `${vargur[h]}`, color: "#22c55e" },
         ]);
       });
       el.addEventListener("mouseleave", hideTooltip);
@@ -374,8 +390,8 @@
     let list = (state.data.events || []).filter((ev) => {
       if (state.filter === "all") {
         const matchesMode = isInc
-          ? ev.inclusive_isk || ev.inclusive_fine || ev.inclusive_wallet || ev.inclusive_ymir
-          : ev.strict_isk || ev.strict_fine || ev.strict_wallet || ev.strict_ymir;
+          ? ev.inclusive_isk || ev.inclusive_fine || ev.inclusive_wallet || ev.inclusive_ymir || ev.inclusive_vargur
+          : ev.strict_isk || ev.strict_fine || ev.strict_wallet || ev.strict_ymir || ev.strict_vargur;
         if (!matchesMode) return false;
       } else {
         if (!ev.categories.includes(state.filter)) return false;

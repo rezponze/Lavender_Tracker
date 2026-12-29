@@ -74,33 +74,47 @@ VARIANT_WALLET_RAID_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Match patterns for idoru asking for a Ymir
-YMIR_RE = re.compile(r"\bymirs?\b", re.IGNORECASE)
-# Words allowed between the verb and "Ymir": articles, possessives, "first", and quantities
-_YMIR_FILLER = (
+# Ships idoru asks for. Each key gets its own counts, tags, and event flags.
+REQUESTED_SHIPS = ("ymir", "vargur")
+
+# Words allowed between the verb and the ship: articles, possessives, "already", and quantities
+_SHIP_FILLER = (
     r"(?:(?:me|us|my|an?|another|more|some|already|appear|\d+|one|two|three|four|five|six|seven|eight|nine|ten"
     r"|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
     r"|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\s]\w+)?|hundred|thousand|million|billion)\s+)"
 )
-# Strict: "gib/gimme/give (me) ... Ymir" as a direct request, or "where is/are my ... Ymir(s)"
-STRICT_YMIR_GIVE_RE = re.compile(
-    r"\b(?:gib|gimme)\b[^.!?\n]{0,30}\bymirs?\b"
-    r"|(?<!to )(?<!must )(?<!should )\bgive\s+" + _YMIR_FILLER + r"{0,4}ymirs?\b",
-    re.IGNORECASE,
-)
-STRICT_YMIR_WHERE_RE = re.compile(
-    r"\bwhere(?:\s+(?:is|are)|'?s|'re)\s+" + _YMIR_FILLER + r"{0,4}ymirs?\b", re.IGNORECASE
-)
-# Inclusive variants: make/build/need/owe me a Ymir, "should give idoru ... Ymirs", "and Ymir" follow-ups
-VARIANT_YMIR_RE = re.compile(
-    r"\bgiv(?:e|es|ing)\b[^.!?\n]{0,60}\bymirs?\b"
-    r"|\b(?:mak(?:e|es|ing)|build(?:ing)?|built|contract(?:ing)?|get|need|want|owes?|first)\s+"
-    + _YMIR_FILLER + r"{0,5}ymirs?\b"
-    r"|\bcheer\s+me\s+up\s+with\s+" + _YMIR_FILLER + r"{0,3}ymirs?\b"
-    r"|\bymirs?\b[^.!?\n]{0,20}\bpromised\b"
-    r"|^\W*(?:and|also|the|my)\s+" + _YMIR_FILLER + r"{0,4}ymirs?\W*$",
-    re.IGNORECASE,
-)
+
+
+def _ship_patterns(ship: str) -> dict[str, re.Pattern[str]]:
+    """Build the request patterns for one ship name (singular or plural)."""
+    name = rf"\b{ship}s?\b"
+    return {
+        "mention": re.compile(name, re.IGNORECASE),
+        # Strict: "gib/gimme/give (me) ... <ship>" as a direct request
+        "give": re.compile(
+            r"\b(?:gib|gimme)\b[^.!?\n]{0,30}" + name
+            + r"|(?<!to )(?<!must )(?<!should )\bgive\s+" + _SHIP_FILLER + r"{0,4}" + name,
+            re.IGNORECASE,
+        ),
+        # Strict: "where is/are my ... <ship>(s)", including lists like "my two Ymirs and three vargurs"
+        "where": re.compile(
+            r"\bwhere(?:\s+(?:is|are)|'?s|'re)\s+(?:my\b[^.!?\n]{0,60}|" + _SHIP_FILLER + r"{0,4})" + name,
+            re.IGNORECASE,
+        ),
+        # Inclusive: make/build/need/owe me a <ship>, "should give idoru ... <ship>", "and <ship>" follow-ups
+        "variant": re.compile(
+            r"\bgiv(?:e|es|ing)\b[^.!?\n]{0,60}" + name
+            + r"|\b(?:mak(?:e|es|ing)|build(?:ing)?|built|contract(?:ing)?|get|need|want|owes?|first)\s+"
+            + _SHIP_FILLER + r"{0,5}" + name
+            + r"|\bcheer\s+me\s+up\s+with\s+" + _SHIP_FILLER + r"{0,3}" + name
+            + r"|" + name + r"[^.!?\n]{0,20}\bpromised\b"
+            + r"|^\W*(?:and|or|also|the|my)\s+" + _SHIP_FILLER + r"{0,4}" + name + r"\W*$",
+            re.IGNORECASE,
+        ),
+    }
+
+
+SHIP_PATTERNS = {ship: _ship_patterns(ship) for ship in REQUESTED_SHIPS}
 
 
 def _strip_tags(fragment: str) -> str:
@@ -215,18 +229,19 @@ def classify_message(body: str) -> dict[str, Any]:
     }
 
 
-def classify_ymir_request(body: str) -> dict[str, Any]:
-    """Return Ymir-request flags for a single idoru message."""
-    mentions = bool(YMIR_RE.search(body))
-    give = mentions and bool(STRICT_YMIR_GIVE_RE.search(body))
-    where = mentions and not give and bool(STRICT_YMIR_WHERE_RE.search(body))
-    variant = mentions and not give and not where and bool(VARIANT_YMIR_RE.search(body))
+def classify_ship_request(body: str, ship: str) -> dict[str, Any]:
+    """Return request flags for one ship in a single idoru message."""
+    patterns = SHIP_PATTERNS[ship]
+    mentions = bool(patterns["mention"].search(body))
+    give = mentions and bool(patterns["give"].search(body))
+    where = mentions and not give and bool(patterns["where"].search(body))
+    variant = mentions and not give and not where and bool(patterns["variant"].search(body))
 
     categories: list[str] = []
     if give or where:
-        categories.append("ymir_request")
+        categories.append(f"{ship}_request")
     if variant:
-        categories.append("ymir_variant")
+        categories.append(f"{ship}_variant")
     return {
         "mentions": mentions,
         "give": give,
@@ -234,6 +249,22 @@ def classify_ymir_request(body: str) -> dict[str, Any]:
         "strict": give or where,
         "variant": variant,
         "categories": categories,
+    }
+
+
+def _ship_summary(counts: Counter[str], idoru_count: int) -> dict[str, Any]:
+    """Summarize one ship's request counts as totals and shares of idoru's messages."""
+    strict = counts["give"] + counts["where"]
+    inclusive = strict + counts["variant"]
+    return {
+        "strict_total_msgs": strict,
+        "give_msgs": counts["give"],
+        "where_msgs": counts["where"],
+        "variant_msgs": counts["variant"],
+        "inclusive_total_msgs": inclusive,
+        "other_mentions": counts["other"],
+        "pct_of_idoru_strict": round((strict / idoru_count * 100) if idoru_count else 0, 2),
+        "pct_of_idoru_inclusive": round((inclusive / idoru_count * 100) if idoru_count else 0, 2),
     }
 
 
@@ -407,10 +438,7 @@ def _analyze_entries(
     wallet_raid_word_msgs = 0
     variant_wallet_msgs = 0
 
-    ymir_give_msgs = 0
-    ymir_where_msgs = 0
-    ymir_variant_msgs = 0
-    ymir_other_mentions = 0
+    ship_counts: dict[str, Counter[str]] = {ship: Counter() for ship in REQUESTED_SHIPS}
 
     # Monthly series across full log range
     all_months: list[str] = []
@@ -433,8 +461,7 @@ def _analyze_entries(
             "idoru_fine_context": 0,
             "wallet_raid_strict": 0,
             "wallet_raid_variant": 0,
-            "ymir_strict": 0,
-            "ymir_variant": 0,
+            **{f"{ship}_{kind}": 0 for ship in REQUESTED_SHIPS for kind in ("strict", "variant")},
             "lavender_total": 0,
         }
         for m in all_months
@@ -442,7 +469,7 @@ def _analyze_entries(
     hourly_isk_strict = [0] * 24
     hourly_fine_all = [0] * 24
     hourly_wallet_strict = [0] * 24
-    hourly_ymir_strict = [0] * 24
+    hourly_ship_strict = {ship: [0] * 24 for ship in REQUESTED_SHIPS}
     matched_events: list[dict[str, Any]] = []
     ordinary_fine_examples: list[dict[str, str]] = []
 
@@ -451,20 +478,20 @@ def _analyze_entries(
         senders_counter[msg["sender"]] += 1
         if IDORU_SENDER_RE.match(sender_low):
             idoru_count += 1
-            ymir = classify_ymir_request(msg["body"])
-            if ymir["strict"]:
-                if ymir["give"]:
-                    ymir_give_msgs += 1
-                else:
-                    ymir_where_msgs += 1
-                monthly[msg["month"]]["ymir_strict"] += 1
-                hourly_ymir_strict[msg["hour"]] += 1
-            elif ymir["variant"]:
-                ymir_variant_msgs += 1
-                monthly[msg["month"]]["ymir_variant"] += 1
-            elif ymir["mentions"]:
-                ymir_other_mentions += 1
-            if ymir["categories"]:
+            requests = {ship: classify_ship_request(msg["body"], ship) for ship in REQUESTED_SHIPS}
+            for ship, req in requests.items():
+                if req["strict"]:
+                    ship_counts[ship]["give" if req["give"] else "where"] += 1
+                    monthly[msg["month"]][f"{ship}_strict"] += 1
+                    hourly_ship_strict[ship][msg["hour"]] += 1
+                elif req["variant"]:
+                    ship_counts[ship]["variant"] += 1
+                    monthly[msg["month"]][f"{ship}_variant"] += 1
+                elif req["mentions"]:
+                    ship_counts[ship]["other"] += 1
+            # One event per message, even when it asks for several ships
+            ship_categories = [cat for req in requests.values() for cat in req["categories"]]
+            if ship_categories:
                 matched_events.append(
                     {
                         "id": idx,
@@ -474,15 +501,18 @@ def _analyze_entries(
                         "sender": msg["sender"],
                         "body": msg["body"],
                         "file": msg["file"],
-                        "categories": ymir["categories"],
+                        "categories": ship_categories,
                         "strict_isk": False,
                         "inclusive_isk": False,
                         "strict_fine": False,
                         "inclusive_fine": False,
                         "strict_wallet": False,
                         "inclusive_wallet": False,
-                        "strict_ymir": ymir["strict"],
-                        "inclusive_ymir": ymir["strict"] or ymir["variant"],
+                        **{f"strict_{ship}": req["strict"] for ship, req in requests.items()},
+                        **{
+                            f"inclusive_{ship}": req["strict"] or req["variant"]
+                            for ship, req in requests.items()
+                        },
                         "context": _context_window(messages, idx),
                     }
                 )
@@ -553,8 +583,7 @@ def _analyze_entries(
                     "inclusive_fine": cls["explicit_idoru_fine"] or cls["contextual_fine"],
                     "strict_wallet": cls["strict_wallet"],
                     "inclusive_wallet": cls["strict_wallet"] or cls["variant_wallet"],
-                    "strict_ymir": False,
-                    "inclusive_ymir": False,
+                    **{f"{mode}_{ship}": False for mode in ("strict", "inclusive") for ship in REQUESTED_SHIPS},
                     "context": _context_window(messages, idx),
                 }
             )
@@ -565,9 +594,6 @@ def _analyze_entries(
     if messages:
         span_days = max(1, (messages[-1]["dt"] - messages[0]["dt"]).days + 1)
     span_weeks = round(span_days / 7.0, 1)
-
-    ymir_strict_msgs = ymir_give_msgs + ymir_where_msgs
-    ymir_inclusive_msgs = ymir_strict_msgs + ymir_variant_msgs
 
     strict_isk_total_msgs = sum(1 for e in matched_events if e["strict_isk"])
     inclusive_isk_total_msgs = sum(1 for e in matched_events if e["inclusive_isk"])
@@ -595,7 +621,7 @@ def _analyze_entries(
                 {"sender": s, "count": c} for s, c in senders_counter.most_common(6)
             ],
             "note": (
-                "Matched Jabber nick 'Lavender', mentions of 'idoru', and Ymir requests from idoru."
+                "Matched Jabber nick 'Lavender', mentions of 'idoru', and Ymir/Vargur requests from idoru."
             ),
         },
         "summary": {
@@ -647,20 +673,7 @@ def _analyze_entries(
                     2,
                 ),
             },
-            "ymir": {
-                "strict_total_msgs": ymir_strict_msgs,
-                "give_msgs": ymir_give_msgs,
-                "where_msgs": ymir_where_msgs,
-                "variant_msgs": ymir_variant_msgs,
-                "inclusive_total_msgs": ymir_inclusive_msgs,
-                "other_mentions": ymir_other_mentions,
-                "pct_of_idoru_strict": round(
-                    (ymir_strict_msgs / idoru_count * 100) if idoru_count else 0, 2
-                ),
-                "pct_of_idoru_inclusive": round(
-                    (ymir_inclusive_msgs / idoru_count * 100) if idoru_count else 0, 2
-                ),
-            },
+            **{ship: _ship_summary(ship_counts[ship], idoru_count) for ship in REQUESTED_SHIPS},
             "both_isk_and_fine_msgs": both_isk_and_fine,
         },
         "monthly": [
@@ -670,7 +683,7 @@ def _analyze_entries(
             "isk_strict": hourly_isk_strict,
             "fine_all": hourly_fine_all,
             "wallet_strict": hourly_wallet_strict,
-            "ymir_strict": hourly_ymir_strict,
+            **{f"{ship}_strict": hourly_ship_strict[ship] for ship in REQUESTED_SHIPS},
         },
         "events": list(reversed(matched_events)),  # newest first by default
         "ordinary_fine_excluded": ordinary_fine_examples,
